@@ -175,6 +175,54 @@
     .modal-backdrop.open .modal-box {
       transform: translateY(0) scale(1);
     }
+
+    /* Всплывающее поощрение (тост) внизу экрана */
+    .toast-notice {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(16px);
+      background: #141416;
+      color: #FFFFFF;
+      padding: 12px 18px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.3;
+      box-shadow: 0 12px 28px rgba(20, 20, 22, 0.24);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      max-width: calc(100vw - 32px);
+      z-index: 120;
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        opacity 0.25s ease,
+        transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .toast-notice.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .toast-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background-color: #F04422;
+      flex-shrink: 0;
+    }
+
+    .toast-notice.all-done {
+      background: #F04422;
+      box-shadow: 0 12px 28px rgba(240, 68, 34, 0.34);
+    }
+
+    .toast-notice.all-done .toast-dot {
+      background-color: #FFFFFF;
+    }
   </style>
 </head>
 <body>
@@ -272,6 +320,12 @@
         </button>
       </div>
     </div>
+  </div>
+
+  <!-- Всплывающее сообщение с поощрением -->
+  <div id="toast-notice" class="toast-notice" role="status" aria-live="polite">
+    <span class="toast-dot"></span>
+    <span id="toast-text"></span>
   </div>
 
   <script>
@@ -474,6 +528,42 @@
     let expandedId = null;
     const DAILY_STORAGE_KEY = 'support_assistant_daily_v1';
     let dailyState = { cycleKey: '', done: {} };
+    let toastTimer = null;
+
+    const ENCOURAGEMENTS = [
+      'Ты молодец, так держать!',
+      'Отлично! Ещё один шаг к цели',
+      'Супер, продолжаем в том же духе!',
+      'Круто! Каждый голос приближает к победе',
+      'Сбор закрыт — ты умница!'
+    ];
+
+    /**
+     * Показ всплывающего поощрения внизу экрана
+     */
+    function showEncouragementToast(isAllDone) {
+      const toast = document.getElementById('toast-notice');
+      const textEl = document.getElementById('toast-text');
+      if (!toast || !textEl) return;
+
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+      }
+
+      if (isAllDone) {
+        textEl.textContent = 'Все приложения на сегодня закрыты! Ты супер!';
+        toast.classList.add('all-done');
+      } else {
+        const msg = ENCOURAGEMENTS[Math.floor(Math.random() * ENCOURAGEMENTS.length)];
+        textEl.textContent = msg;
+        toast.classList.remove('all-done');
+      }
+
+      toast.classList.add('show');
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+      }, isAllDone ? 3500 : 2500);
+    }
 
     /**
      * Ключ текущих суток по МСК со сбросом в 18:00 МСК
@@ -922,9 +1012,16 @@
             if (dailyState.cycleKey !== currentCycleKey) {
               dailyState = { cycleKey: currentCycleKey, done: {} };
             }
-            dailyState.done[app.id] = !dailyState.done[app.id];
+            const nextState = !dailyState.done[app.id];
+            dailyState.done[app.id] = nextState;
             saveDailyState();
             updateDailyToggleUI(card, app);
+
+            if (nextState) {
+              const collectible = appsData.filter(a => !a.noCollection);
+              const allDone = collectible.length > 0 && collectible.every(a => dailyState.done[a.id]);
+              showEncouragementToast(allDone);
+            }
           });
         }
 
